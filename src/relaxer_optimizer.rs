@@ -237,24 +237,17 @@ impl RelaxerOptimizer {
         model.set_option("parallel", "off");
         model.set_option("threads", 1);
 
-        let mut x_vars = vec![];
-        let mut y_vars = vec![];
+        // One variable per dual variable: its growth z, bounded below by
+        // -dual_variable so the dual stays non-negative. The upstream x - y
+        // split (x, y >= 0) has the same optimum, but its feasible set holds
+        // the ray (x + t, y + t), on which microlp can report Unbounded.
+        let mut growth_vars = vec![];
         let mut invalid_subgraphs = Vec::with_capacity(dual_variables.len());
         let mut edge_contributor: FastIterMap<EdgeIndex, Vec<usize>> =
             edge_slacks.keys().map(|&edge_index| (edge_index, vec![])).collect();
 
         for (var_index, (invalid_subgraph, dual_variable)) in dual_variables.iter().enumerate() {
-            // constraint of the dual variable >= 0
-            let x = model.add_col(1.0, 0.0.., []);
-            let y = model.add_col(-1.0, 0.0.., []);
-            x_vars.push(x);
-            y_vars.push(y);
-
-            // constraint for xs ys <= dual_variable
-            model.add_row(
-                ..dual_variable.to_f64().unwrap(),
-                [(x_vars[var_index], -1.0), (y_vars[var_index], 1.0)],
-            );
+            growth_vars.push(model.add_col(1.0, -dual_variable.to_f64().unwrap().., []));
             invalid_subgraphs.push(invalid_subgraph.clone());
 
             for &edge_index in invalid_subgraph.hair.iter() {
@@ -263,43 +256,37 @@ impl RelaxerOptimizer {
         }
 
         for (&edge_index, ref slack) in edge_slacks.iter() {
-            let mut row_entries = vec![];
-            for &var_index in edge_contributor[&edge_index].iter() {
-                row_entries.push((x_vars[var_index], 1.0));
-                row_entries.push((y_vars[var_index], -1.0));
-            }
+            let row_entries: Vec<_> = edge_contributor[&edge_index]
+                .iter()
+                .map(|&var_index| (growth_vars[var_index], 1.0))
+                .collect();
 
             // constraint of edge: sum(y_S) <= weight
             model.add_row(..=slack.to_f64().unwrap(), row_entries);
         }
 
         let solved = model.solve();
+        // Without an optimal direction, keep the relaxer as found: it is
+        // valid, only not optimized.
+        if solved.status() != HighsModelStatus::Optimal {
+            return (relaxer, true);
+        }
 
         let mut direction: FastIterMap<Arc<InvalidSubgraph>, OrderedFloat> = FastIterMap::new();
-        if solved.status() == HighsModelStatus::Optimal {
-            let solution = solved.get_solution();
+        let solution = solved.get_solution();
+        let cols = solution.columns();
 
-            // calculate the objective function
-            let mut res = OrderedFloat::new(0.0);
-            let cols = solution.columns();
-            for i in 0..x_vars.len() {
-                res += OrderedFloat::new(cols[2 * i] - cols[2 * i + 1]);
-            }
+        // check positivity of the objective
+        let res: OrderedFloat = cols.iter().map(|&growth| OrderedFloat::new(growth)).sum();
+        if !(res.is_positive()) {
+            return (relaxer, true);
+        }
 
-            // check positivity of the objective
-            if !(res.is_positive()) {
-                return (relaxer, true);
+        for (var_index, invalid_subgraph) in invalid_subgraphs.iter().enumerate() {
+            let overall_growth = cols[var_index];
+            if !overall_growth.is_zero() {
+                direction.insert(invalid_subgraph.clone(), Rational::from(overall_growth));
             }
-
-            for (var_index, invalid_subgraph) in invalid_subgraphs.iter().enumerate() {
-                let overall_growth = cols[2 * var_index] - cols[2 * var_index + 1];
-                if !overall_growth.is_zero() {
-                    direction.insert(invalid_subgraph.clone(), Rational::from(overall_growth));
-                }
-            }
-        } else {
-            println!("solved status: {:?}", solved.status());
-            unreachable!();
         }
 
         self.relaxers.insert(relaxer);
