@@ -17,8 +17,8 @@ use std::{
     cmp::{Ordering, Reverse},
     collections::BinaryHeap,
     sync::Arc,
-    time::Instant,
 };
+use web_time::Instant;
 
 use crate::heapz::RankPairingHeap;
 use crate::heapz::{DecreaseKey, Heap};

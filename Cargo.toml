@@ -152,7 +152,11 @@ cfg-if = "1.0.0"
 getrandom = { version = "0.2.15", features = ["js"] }
 wasm-bindgen = { version = "0.2.100", optional = true }
 lazy_static = "1.4.0"
-highs-sys = "1.15"
+# The relaxer LP is solved by the pure-Rust microlp (src/highs_microlp.rs):
+# HiGHS needs CMake and C++ and has no wasm32-unknown-unknown build.
+microlp = "0.2.11"
+# std's Instant panics on wasm32-unknown-unknown; web-time is std's natively.
+web-time = "1.1"
 log = "0.4.17"
 pest = "2.1"
 pest_derive = "2.1"
@@ -167,9 +171,12 @@ hashbrown = "0.15.2"
 tempfile = "3.17.1"
 flate2 = "1.0.35"
 base64 = "0.22.1"
-thread-priority = "1.2.0"
 lnexp = "0.2.1"
 gxhash = { version = "3.5.0", optional = true }
+
+# Only the Python signal checker uses it, and it does not build for wasm.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+thread-priority = "1.2.0"
 
 [dev-dependencies]
 test-case = "3.1.0"

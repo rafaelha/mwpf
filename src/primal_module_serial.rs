@@ -18,7 +18,7 @@ use crate::visualize::*;
 use std::collections::VecDeque;
 use std::fmt::Debug;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 use crate::itertools::Itertools;
 #[cfg(feature = "incr_lp")]
@@ -117,7 +117,8 @@ pub mod primal_serial_default_configs {
         f64::MAX
     }
     pub fn cluster_node_limit() -> usize {
-        (2 << 53) - 1 // maximum integer that can be stored in JSON number without loss
+        // maximum integer that can be stored in JSON number without loss, capped by a 32-bit usize on wasm
+        usize::try_from((2u64 << 53) - 1).unwrap_or(usize::MAX)
     }
     pub fn only_solve_primal_once() -> bool {
         false

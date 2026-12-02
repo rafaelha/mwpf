@@ -59,8 +59,7 @@ pub mod bp;
 #[rustfmt::skip]
 #[path = "heapz/src/lib.rs"]
 pub mod heapz;
-#[rustfmt::skip]
-#[path = "highs/src/lib.rs"]
+#[path = "highs_microlp.rs"]
 pub mod highs;
 #[rustfmt::skip]
 #[path = "pheap/src/lib.rs"]

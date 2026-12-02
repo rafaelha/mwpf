@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{BufReader, BufWriter};
-use std::time::Instant;
+use web_time::Instant;
 
 cfg_if::cfg_if! {
     if #[cfg(feature="f64_weight")] {
